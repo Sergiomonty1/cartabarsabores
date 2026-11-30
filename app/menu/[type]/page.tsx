@@ -749,15 +749,28 @@ export default function MenuPage({ params }: { params: { type: string } }) {
 
   /* Contador de visitas: 1 por sesión (≈ un escaneo del QR), solo se ve en el admin */
   useEffect(() => {
-    try {
-      if (sessionStorage.getItem('carta-visit-counted')) return
-      sessionStorage.setItem('carta-visit-counted', '1')
-    } catch {
-      /* si sessionStorage falla, contamos igualmente */
+    const counted = () => {
+      try {
+        return !!sessionStorage.getItem('carta-visit-counted')
+      } catch {
+        return false /* si sessionStorage falla, contamos igualmente */
+      }
     }
+    if (counted()) return
+    // la mesa del QR se guarda para la sesión: así no se pierde si la carta cambia de pestaña (p. ej. día importante → medias)
+    let mesa = new URLSearchParams(window.location.search).get('mesa') ?? undefined
+    try {
+      if (mesa) sessionStorage.setItem('carta-mesa', mesa)
+      else mesa = sessionStorage.getItem('carta-mesa') ?? undefined
+    } catch {}
     // se cuenta a los pocos segundos, con el idioma que el cliente ya ha elegido
-    const mesa = new URLSearchParams(window.location.search).get('mesa') ?? undefined
-    const timer = setTimeout(() => menuService.recordVisit({ lang: langRef.current, mesa }), 4000)
+    const timer = setTimeout(() => {
+      if (counted()) return
+      try {
+        sessionStorage.setItem('carta-visit-counted', '1')
+      } catch {}
+      menuService.recordVisit({ lang: langRef.current, mesa })
+    }, 4000)
     return () => clearTimeout(timer)
   }, [])
 
