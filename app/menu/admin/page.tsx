@@ -1141,7 +1141,10 @@ export default function AdminPage() {
       const tr = await autoTranslate(menu, ADMIN_PASSCODE).finally(() => setTranslating(false))
       const src = tr.menu
       if (tr.count) translatedMsg = `Traducido automáticamente: ${tr.count} ${tr.count === 1 ? 'texto' : 'textos'} a inglés, alemán, portugués y francés.`
-      else if (tr.error) translatedMsg = 'No se ha podido traducir solo ahora mismo; la carta se ha guardado igual. Vuelve a guardar más tarde para traducir lo que falte.'
+      else if (tr.error)
+        translatedMsg = /credit card|tarjeta/i.test(tr.error)
+          ? 'Carta guardada. La traducción automática aún no está activada: falta añadir una tarjeta en Vercel (AI Gateway) para desbloquear los créditos gratis.'
+          : 'No se ha podido traducir solo ahora mismo; la carta se ha guardado igual. Vuelve a guardar más tarde para traducir lo que falte.'
       const clean: MenuData = {
         ...src,
         categories: src.categories

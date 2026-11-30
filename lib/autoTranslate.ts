@@ -87,7 +87,10 @@ export async function autoTranslate(menu: MenuData, adminKey: string): Promise<{
         headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
         body: JSON.stringify({ items: chunk.map(({ id, text, kind }) => ({ id, text, kind })) }),
       })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (!res.ok) {
+        const info = await res.json().catch(() => null)
+        throw new Error(info?.detail || info?.error || `HTTP ${res.status}`)
+      }
       const { results } = (await res.json()) as { results: Record<string, Translations> }
       for (const j of chunk) {
         const t = results?.[j.id]
