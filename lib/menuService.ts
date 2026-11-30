@@ -12,6 +12,15 @@ const INITIAL_DOC = 'initial'
  * abren esa colección (una colección `stats` aparte daría PERMISSION_DENIED). */
 const STATS_COLLECTION = MENU_COLLECTION
 const STATS_DOC = 'visits'
+const photoDocId = (itemId: string) => `foto-${itemId}`.replace(/[^\w-]/g, '_').slice(0, 120)
+
+export type VisitStats = {
+  total: number
+  today: number
+  days: Record<string, number>
+  langs: Record<string, number>
+  mesas: Record<string, number>
+}
 
 /** Clave del día en formato YYYY-MM-DD (hora local). */
 function todayKey(): string {
@@ -294,14 +303,18 @@ export const menuService = {
    * Suma 1 visita a la carta (contador propio para ver en el admin).
    * Silencioso: nunca debe romper la carta si Firestore falla.
    */
-  async recordVisit(): Promise<void> {
+  async recordVisit(info: { lang?: string; mesa?: string } = {}): Promise<void> {
     try {
       const ref = doc(db, STATS_COLLECTION, STATS_DOC)
+      const lang = info.lang && /^[a-z]{2}$/.test(info.lang) ? info.lang : null
+      const mesa = info.mesa && /^[\w-]{1,12}$/.test(info.mesa) ? info.mesa : null
       await setDoc(
         ref,
         {
           total: increment(1),
           days: { [todayKey()]: increment(1) },
+          ...(lang ? { langs: { [lang]: increment(1) } } : {}),
+          ...(mesa ? { mesas: { [mesa]: increment(1) } } : {}),
           updatedAt: new Date().toISOString(),
         },
         { merge: true }
@@ -315,18 +328,40 @@ export const menuService = {
    * Suscripción en tiempo real al contador de visitas (para el panel admin).
    * Devuelve { total, today }. Llama a la función devuelta para cancelar.
    */
-  subscribeVisits(onData: (v: { total: number; today: number }) => void): () => void {
+  subscribeVisits(onData: (v: VisitStats) => void): () => void {
     const ref = doc(db, STATS_COLLECTION, STATS_DOC)
     return onSnapshot(ref, (snap) => {
       const data = (snap.exists() ? snap.data() : {}) as {
         total?: number
         days?: Record<string, number>
+        langs?: Record<string, number>
+        mesas?: Record<string, number>
       }
       onData({
         total: typeof data.total === 'number' ? data.total : 0,
         today: data.days?.[todayKey()] ?? 0,
+        days: data.days ?? {},
+        langs: data.langs ?? {},
+        mesas: data.mesas ?? {},
       })
     })
+  },
+
+  /** Foto de un plato (data URL JPEG) o null. Se guarda aparte para no cargar la carta. */
+  async fetchPhoto(itemId: string): Promise<string | null> {
+    try {
+      const snap = await getDoc(doc(db, MENU_COLLECTION, photoDocId(itemId)))
+      const d = snap.exists() ? (snap.data() as { data?: string }) : null
+      return d?.data ?? null
+    } catch {
+      return null
+    }
+  },
+  async savePhoto(itemId: string, dataUrl: string): Promise<void> {
+    await setDoc(doc(db, MENU_COLLECTION, photoDocId(itemId)), { data: dataUrl, updatedAt: new Date().toISOString() })
+  },
+  async deletePhoto(itemId: string): Promise<void> {
+    await setDoc(doc(db, MENU_COLLECTION, photoDocId(itemId)), { data: null, updatedAt: new Date().toISOString() })
   },
 
   /** Carga la "carta inicial / de fábrica" guardada por el admin (o null si no hay). */

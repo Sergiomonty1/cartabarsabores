@@ -3,13 +3,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import type { DishBuilder, MenuData, MenuCategory, MenuGroup, MenuItem, MenuVariant, WineCategory, WineItem, Translations } from '@/types/menu'
-import { menuService } from '@/lib/menuService'
+import { menuService, type VisitStats } from '@/lib/menuService'
 import { ALLERGENS, ALLERGEN_SRC, dishAllergens } from '@/lib/allergens'
 import { I18N_LANGS, tAllergen } from '@/lib/translations'
 import { GradientOrbs, LogoMark } from '@/components/Brand'
 import GroupMenuCounter from '@/components/GroupMenuCounter'
 import { InstallAppButton, useIsInstalledApp } from '@/components/AppInstall'
 import { buildDish } from '@/lib/riceBuilder'
+import { autoTranslate } from '@/lib/autoTranslate'
+import QrCodes from '@/components/QrCodes'
+import VisitStatsPanel from '@/components/VisitStatsPanel'
 
 const ADMIN_PASSCODE = '2010'
 /** Contraseña para restablecer la copia guardada (botón oculto en Opciones avanzadas). */
@@ -35,6 +38,23 @@ function moveInList<T extends { id: string; order: number }>(list: T[], id: stri
 }
 
 const translatedCount = (tr?: Translations) => LANG_CODES.filter((l) => tr?.[l]?.trim()).length
+
+/**
+ * Aplica un cambio a un plato apuntando de qué español salieron sus traducciones:
+ * si se cambia el nombre o la descripción, al guardar se vuelven a traducir solas;
+ * si se tocan las traducciones a mano, se dan por revisadas y no se pisan.
+ */
+function withI18nFrom(it: MenuItem, patch: Partial<MenuItem>): MenuItem {
+  const next: MenuItem = { ...it, ...patch }
+  if (it.builder) return next
+  const textChanged =
+    ('name' in patch && patch.name !== it.name) || ('description' in patch && (patch.description ?? '') !== (it.description ?? ''))
+  if (textChanged && !it.i18nFrom && (translatedCount(it.nameI18n) || translatedCount(it.descriptionI18n)))
+    next.i18nFrom = { name: it.name, description: it.description ?? '' }
+  if ('nameI18n' in patch && next.i18nFrom) next.i18nFrom = { ...next.i18nFrom, name: next.name }
+  if ('descriptionI18n' in patch && next.i18nFrom) next.i18nFrom = { ...next.i18nFrom, description: next.description ?? '' }
+  return next
+}
 
 function cleanTranslations(tr?: Translations): Translations | undefined {
   if (!tr) return undefined
@@ -573,6 +593,133 @@ function VariantsEditor({ value, onChange }: { value?: MenuVariant[]; onChange: 
   )
 }
 
+/** Reduce la foto del móvil (≈900 px, JPEG) para que cargue rápido en la carta. */
+async function compressImage(file: File, max = 900, quality = 0.72): Promise<string> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new window.Image()
+      i.onload = () => resolve(i)
+      i.onerror = () => reject(new Error('No se puede leer esa imagen'))
+      i.src = url
+    })
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight))
+    const w = Math.round(img.naturalWidth * scale)
+    const h = Math.round(img.naturalHeight * scale)
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('No se puede procesar la imagen')
+    ctx.drawImage(img, 0, 0, w, h)
+    let q = quality
+    let out = canvas.toDataURL('image/jpeg', q)
+    while (out.length > 650_000 && q > 0.4) {
+      q -= 0.1
+      out = canvas.toDataURL('image/jpeg', q)
+    }
+    return out
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+function PhotoField({ itemId, photo, onChange }: { itemId: string; photo?: number; onChange: (photo: number | undefined) => void }) {
+  const [preview, setPreview] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let alive = true
+    if (!photo) {
+      setPreview(null)
+      return
+    }
+    menuService.fetchPhoto(itemId).then((d) => alive && setPreview(d))
+    return () => {
+      alive = false
+    }
+  }, [itemId, photo])
+
+  const pick = async (file?: File) => {
+    if (!file) return
+    setBusy(true)
+    setError('')
+    try {
+      const data = await compressImage(file)
+      await menuService.savePhoto(itemId, data)
+      setPreview(data)
+      onChange(Date.now())
+    } catch (err: any) {
+      setError(err?.code === 'permission-denied' ? 'Sin permisos para guardar fotos en Firestore.' : err?.message || 'No se ha podido subir la foto.')
+    } finally {
+      setBusy(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  const remove = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await menuService.deletePhoto(itemId)
+      setPreview(null)
+      onChange(undefined)
+    } catch (err: any) {
+      setError(err?.message || 'No se ha podido quitar la foto.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <label className={labelCls}>Foto (opcional)</label>
+      <div className="flex items-center gap-3">
+        <div className="w-20 h-20 flex-shrink-0 rounded-xl overflow-hidden border border-white/10 bg-white/[0.04] flex items-center justify-center">
+          {preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={preview} alt="Foto del plato" className="w-full h-full object-cover" />
+          ) : (
+            <svg className="w-7 h-7 text-white/25" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M3 8.5A2.5 2.5 0 015.5 6h1.6l1.2-1.8A1.5 1.5 0 019.6 3.5h4.8a1.5 1.5 0 011.3.7L16.9 6h1.6A2.5 2.5 0 0121 8.5v9a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 17.5v-9z" />
+              <circle cx="12" cy="13" r="3.5" strokeWidth={1.6} />
+            </svg>
+          )}
+        </div>
+        <div className="flex-1 min-w-0 space-y-1.5">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+              className="px-3 py-2 rounded-xl text-xs font-semibold border border-gold/35 text-gold-soft hover:bg-gold/10 transition disabled:opacity-50"
+            >
+              {busy ? 'Subiendo…' : photo ? 'Cambiar foto' : 'Añadir foto'}
+            </button>
+            {!!photo && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={remove}
+                className="px-3 py-2 rounded-xl text-xs font-semibold border border-white/15 text-white/70 hover:bg-white/[0.06] transition disabled:opacity-50"
+              >
+                Quitar
+              </button>
+            )}
+          </div>
+          <p className="text-[11px] text-white/40 leading-snug">
+            En la carta sale un icono de cámara y, al tocar el plato, se ve la foto. Pulsa «Guardar carta» para publicarla.
+          </p>
+          {error && <p className="text-[11px] text-red-300">✕ {error}</p>}
+        </div>
+      </div>
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+    </div>
+  )
+}
+
 function DishEditor({
   item,
   groups,
@@ -654,6 +801,18 @@ function DishEditor({
 
       <VisibleRow hidden={item.hidden} onChange={(hidden) => onChange({ hidden })} />
 
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-gold/[0.05] border border-gold/20 px-3 py-2.5">
+        <div>
+          <p className="text-sm text-white/85">
+            <span className="text-gold" aria-hidden="true">★</span> Recomendación de la casa
+          </p>
+          <p className="text-[11px] text-white/40">Sale destacado arriba del todo en la carta (además de en su sección).</p>
+        </div>
+        <Switch checked={!!item.featured} label="Recomendación de la casa" onChange={(v) => onChange({ featured: v || undefined })} />
+      </div>
+
+      <PhotoField itemId={item.id} photo={item.photo} onChange={(photo) => onChange({ photo })} />
+
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelCls}>{item.samePrice ? 'Precio' : 'Precio tapa'}</label>
@@ -693,7 +852,7 @@ function DishEditor({
         value={item.nameI18n}
         onChange={(nameI18n) => onChange({ nameI18n })}
         forceOpen={staleTranslations}
-        warning={staleTranslations ? 'Has cambiado el nombre en español: revisa que las traducciones sigan valiendo.' : undefined}
+        warning={staleTranslations ? 'Has cambiado el nombre en español: al guardar se vuelve a traducir solo. Si prefieres corregirlas tú aquí, se quedan las tuyas.' : undefined}
       />
 
       {!!item.description?.trim() && (
@@ -702,7 +861,7 @@ function DishEditor({
           value={item.descriptionI18n}
           onChange={(descriptionI18n) => onChange({ descriptionI18n })}
           forceOpen={staleDesc}
-          warning={staleDesc ? 'Has cambiado la descripción en español: revisa sus traducciones.' : undefined}
+          warning={staleDesc ? 'Has cambiado la descripción en español: al guardar se vuelve a traducir sola.' : undefined}
         />
       )}
 
@@ -926,7 +1085,11 @@ export default function AdminPage() {
   const [advanced, setAdvanced] = useState(false)
   const [pwAction, setPwAction] = useState<'reset' | 'factory' | null>(null)
   const [notice, setNotice] = useState('')
-  const [visits, setVisits] = useState<{ total: number; today: number }>({ total: 0, today: 0 })
+  const [visits, setVisits] = useState<VisitStats>({ total: 0, today: 0, days: {}, langs: {}, mesas: {} })
+  const [showStats, setShowStats] = useState(false)
+  const [showQr, setShowQr] = useState(false)
+  const [translating, setTranslating] = useState(false)
+  const closeQr = useCallback(() => setShowQr(false), [])
   const [factorySavedAt, setFactorySavedAt] = useState<string | null>(null)
   const [factoryMsg, setFactoryMsg] = useState('')
 
@@ -971,10 +1134,17 @@ export default function AdminPage() {
     setSaving(true)
     setSaved(false)
     setSaveError('')
+    let translatedMsg = ''
     try {
+      // Antes de publicar, traduce sola lo que falte (si falla, se guarda igual)
+      setTranslating(true)
+      const tr = await autoTranslate(menu, ADMIN_PASSCODE).finally(() => setTranslating(false))
+      const src = tr.menu
+      if (tr.count) translatedMsg = `Traducido automáticamente: ${tr.count} ${tr.count === 1 ? 'texto' : 'textos'} a inglés, alemán, portugués y francés.`
+      else if (tr.error) translatedMsg = 'No se ha podido traducir solo ahora mismo; la carta se ha guardado igual. Vuelve a guardar más tarde para traducir lo que falte.'
       const clean: MenuData = {
-        ...menu,
-        categories: menu.categories
+        ...src,
+        categories: src.categories
           .filter((c) => c.id !== 'bebidas')
           .map((c) => ({
             ...c,
@@ -1000,7 +1170,7 @@ export default function AdminPage() {
                   : undefined,
               })),
           })),
-        wineCategories: (menu.wineCategories ?? []).map((wc) => ({
+        wineCategories: (src.wineCategories ?? []).map((wc) => ({
           ...wc,
           nameI18n: cleanTranslations(wc.nameI18n),
           items: wc.items.filter((w) => w.name.trim()).map((w) => ({ ...w, name: w.name.trim(), nameI18n: cleanTranslations(w.nameI18n) })),
@@ -1011,7 +1181,8 @@ export default function AdminPage() {
       setMenu(next)
       setSnapshot(JSON.stringify(next))
       setSaved(true)
-      setNotice('')
+      setNotice(translatedMsg)
+      if (translatedMsg) setTimeout(() => setNotice((n) => (n === translatedMsg ? '' : n)), 9000)
       setTimeout(() => setSaved(false), 2500)
     } catch (err: any) {
       console.error('Save error:', err?.code, err?.message, err)
@@ -1056,7 +1227,7 @@ export default function AdminPage() {
     patchMenu((m) => ({
       ...m,
       categories: m.categories.map((c) =>
-        c.id === catId ? { ...c, items: c.items.map((it) => (it.id === itemId ? { ...it, ...patch } : it)) } : c
+        c.id === catId ? { ...c, items: c.items.map((it) => (it.id === itemId ? withI18nFrom(it, patch) : it)) } : c
       ),
     }))
 
@@ -1283,7 +1454,9 @@ export default function AdminPage() {
   const wineCount = wineCats.reduce((n, c) => n + c.items.length, 0)
   const untranslated = cats.reduce((n, c) => n + c.items.filter((it) => it.name.trim() && translatedCount(it.nameI18n) < 4).length, 0)
 
-  const status = saving
+  const status = translating
+    ? { dot: 'bg-sky-300 animate-pulse', text: 'Traduciendo…' }
+    : saving
     ? { dot: 'bg-sky-300 animate-pulse', text: 'Guardando…' }
     : saveError
     ? { dot: 'bg-red-400', text: 'Error al guardar' }
@@ -1304,6 +1477,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-[#021530] text-white pb-40 relative">
       <GradientOrbs />
       {groupMenu && <GroupMenuCounter onClose={() => setGroupMenu(false)} />}
+      {showQr && <QrCodes barName={menu?.barName || 'Sabores'} onClose={closeQr} />}
       {pwAction === 'factory' && (
         <PasswordModal title="Guardar carta de fábrica" confirmLabel="Guardar" onClose={() => setPwAction(null)} onConfirm={confirmSaveFactory}>
           La carta que tienes guardada ahora pasará a ser la <span className="text-white">carta de fábrica</span>: la que se pone
@@ -1402,19 +1576,43 @@ export default function AdminPage() {
                 </div>
                 <Switch checked={!!menu.showWines} label="Vinos visibles" onChange={(v) => patchMenu((m) => ({ ...m, showWines: v }))} />
               </div>
-              <div className="flex items-center gap-6 px-4 py-3.5">
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowStats((v) => !v)}
+                  aria-expanded={showStats}
+                  className="w-full flex items-center gap-6 px-4 py-3.5 text-left"
+                >
+                  <div className="flex-1">
+                    <p className="text-sm font-semibold text-white">Visitas a la carta</p>
+                    <p className="text-xs text-white/45 mt-0.5">
+                      Una por sesión (≈ cada escaneo del QR).{' '}
+                      <span className="text-gold-soft/90 font-semibold whitespace-nowrap">{showStats ? 'Ocultar' : 'Ver estadísticas'} {showStats ? '▴' : '▾'}</span>
+                    </p>
+                  </div>
+                  <div className="text-center">
+                    <p className="font-display text-3xl font-semibold text-gold-soft leading-none tabular-nums">{visits.today}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-white/40 mt-1">hoy</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="font-display text-3xl font-semibold text-white/85 leading-none tabular-nums">{visits.total}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-white/40 mt-1">total</p>
+                  </div>
+                </button>
+                {showStats && <VisitStatsPanel stats={visits} />}
+              </div>
+              <div className="flex items-center gap-4 px-4 py-3.5">
                 <div className="flex-1">
-                  <p className="text-sm font-semibold text-white">Visitas a la carta</p>
-                  <p className="text-xs text-white/45 mt-0.5">Una por sesión (≈ cada escaneo del QR).</p>
+                  <p className="text-sm font-semibold text-white">Códigos QR</p>
+                  <p className="text-xs text-white/45 mt-0.5">El general y uno por mesa, para descargar o imprimir.</p>
                 </div>
-                <div className="text-center">
-                  <p className="font-display text-3xl font-semibold text-gold-soft leading-none tabular-nums">{visits.today}</p>
-                  <p className="text-[10px] uppercase tracking-wider text-white/40 mt-1">hoy</p>
-                </div>
-                <div className="text-center">
-                  <p className="font-display text-3xl font-semibold text-white/85 leading-none tabular-nums">{visits.total}</p>
-                  <p className="text-[10px] uppercase tracking-wider text-white/40 mt-1">total</p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQr(true)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-gold/35 text-gold-soft hover:bg-gold/10 transition"
+                >
+                  Abrir
+                </button>
               </div>
               <div className="px-4 py-3.5">
                 <label className={labelCls}>Nombre del local</label>
@@ -1447,7 +1645,7 @@ export default function AdminPage() {
 
             {view === 'carta' && untranslated > 0 && (
               <p className="text-xs text-amber-200/75 px-1">
-                🌍 {untranslated} {untranslated === 1 ? 'plato no tiene' : 'platos no tienen'} las 4 traducciones. En esos idiomas saldrán en español.
+                🌍 {untranslated} {untranslated === 1 ? 'plato no tiene' : 'platos no tienen'} las 4 traducciones. Al pulsar «Guardar carta» se traducen solos.
               </p>
             )}
 
@@ -1629,7 +1827,11 @@ export default function AdminPage() {
                                               className="flex-1 min-w-0 flex items-center gap-3 py-3 text-left"
                                             >
                                               <span className="flex-1 min-w-0">
-                                                <span className="block text-sm text-white/90 leading-snug">{item.name || <em className="text-white/30">Sin nombre</em>}</span>
+                                                <span className="block text-sm text-white/90 leading-snug">
+                                                  {item.featured && <span className="text-gold mr-1" title="Recomendación de la casa">★</span>}
+                                                  {item.name || <em className="text-white/30">Sin nombre</em>}
+                                                  {!!item.photo && <span className="ml-1.5 text-[11px] opacity-60" title="Tiene foto">📷</span>}
+                                                </span>
                                                 {!!item.description?.trim() && (
                                                   <span className="block text-xs text-white/45 mt-0.5 leading-snug">{item.description}</span>
                                                 )}
@@ -2062,7 +2264,7 @@ export default function AdminPage() {
                 saved ? 'bg-emerald-500 text-white font-bold shadow-lg' : goldBtn
               }`}
             >
-              {saving ? 'Guardando…' : saved ? '✓ Carta guardada' : dirty ? '● Guardar cambios' : 'Guardar carta'}
+              {translating ? 'Traduciendo lo nuevo…' : saving ? 'Guardando…' : saved ? '✓ Carta guardada' : dirty ? '● Guardar cambios' : 'Guardar carta'}
             </button>
           </div>
         </div>

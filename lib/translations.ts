@@ -58,6 +58,16 @@ const ui: Record<Lang, Record<string, string>> = {
     close: 'Cerrar',
     minPeople: 'Mínimo {n} personas',
     lastOrder: 'Pedidos hasta las {t}',
+    filterBtn: 'Filtrar alérgenos',
+    filterTitle: '¿Qué no puedes comer?',
+    filterHint: 'Quitamos de la carta los platos que lo llevan.',
+    filterShow: 'Ver la carta',
+    filterClear: 'Quitar filtro',
+    filterActive: 'Sin:',
+    filterHidden: '{n} platos ocultos por el filtro',
+    filterNote: 'Algunos platos pueden contener trazas. Confírmalo siempre con nuestro personal.',
+    featured: 'Recomendación de la casa',
+    seePhoto: 'Ver foto',
     perPerson: '/ pers.',
   },
   en: {
@@ -87,6 +97,16 @@ const ui: Record<Lang, Record<string, string>> = {
     close: 'Close',
     minPeople: 'Minimum {n} people',
     lastOrder: 'Orders until {t}',
+    filterBtn: 'Filter allergens',
+    filterTitle: "What can't you eat?",
+    filterHint: "We'll hide the dishes that contain it.",
+    filterShow: 'Show menu',
+    filterClear: 'Clear filter',
+    filterActive: 'Without:',
+    filterHidden: '{n} dishes hidden by the filter',
+    filterNote: 'Some dishes may contain traces. Always check with our staff.',
+    featured: 'House recommendations',
+    seePhoto: 'See photo',
     perPerson: '/ person',
   },
   de: {
@@ -116,6 +136,16 @@ const ui: Record<Lang, Record<string, string>> = {
     close: 'Schließen',
     minPeople: 'Mindestens {n} Personen',
     lastOrder: 'Bestellungen bis {t} Uhr',
+    filterBtn: 'Allergene filtern',
+    filterTitle: 'Was dürfen Sie nicht essen?',
+    filterHint: 'Wir blenden die Gerichte aus, die es enthalten.',
+    filterShow: 'Karte anzeigen',
+    filterClear: 'Filter entfernen',
+    filterActive: 'Ohne:',
+    filterHidden: '{n} Gerichte durch den Filter ausgeblendet',
+    filterNote: 'Einige Gerichte können Spuren enthalten. Bitte fragen Sie immer unser Personal.',
+    featured: 'Empfehlungen des Hauses',
+    seePhoto: 'Foto ansehen',
     perPerson: '/ Person',
   },
   pt: {
@@ -145,6 +175,16 @@ const ui: Record<Lang, Record<string, string>> = {
     close: 'Fechar',
     minPeople: 'Mínimo {n} pessoas',
     lastOrder: 'Pedidos até às {t}',
+    filterBtn: 'Filtrar alergénios',
+    filterTitle: 'O que não pode comer?',
+    filterHint: 'Escondemos os pratos que o contêm.',
+    filterShow: 'Ver a carta',
+    filterClear: 'Remover filtro',
+    filterActive: 'Sem:',
+    filterHidden: '{n} pratos ocultos pelo filtro',
+    filterNote: 'Alguns pratos podem conter vestígios. Confirme sempre com o nosso pessoal.',
+    featured: 'Sugestões da casa',
+    seePhoto: 'Ver foto',
     perPerson: '/ pessoa',
   },
   fr: {
@@ -174,6 +214,16 @@ const ui: Record<Lang, Record<string, string>> = {
     close: 'Fermer',
     minPeople: 'Minimum {n} personnes',
     lastOrder: "Commandes jusqu'à {t}",
+    filterBtn: 'Filtrer les allergènes',
+    filterTitle: 'Que ne pouvez-vous pas manger ?',
+    filterHint: 'Nous masquons les plats qui en contiennent.',
+    filterShow: 'Voir la carte',
+    filterClear: 'Retirer le filtre',
+    filterActive: 'Sans :',
+    filterHidden: '{n} plats masqués par le filtre',
+    filterNote: 'Certains plats peuvent contenir des traces. Vérifiez toujours avec notre personnel.',
+    featured: 'Suggestions de la maison',
+    seePhoto: 'Voir la photo',
     perPerson: '/ pers.',
   },
 }
@@ -221,6 +271,9 @@ const TAG_I18N: Record<string, Translations> = {
 }
 
 /** Etiqueta del plato traducida: la escrita a mano o, si no hay, la habitual. */
+/** ¿Es una etiqueta que ya se traduce sola (Chacina, Nuevo, Picante…)? */
+export const isKnownTag = (tag: string) => !!TAG_I18N[tag.trim().toLowerCase()]
+
 export function tTag(lang: Lang, tag: string, i18n?: Translations): string {
   if (lang === 'es') return tag
   const own = i18n?.[lang]?.trim()

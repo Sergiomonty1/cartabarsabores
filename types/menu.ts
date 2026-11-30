@@ -33,6 +33,12 @@ export interface MenuItem {
   group?: string
   /** Plato que se monta eligiendo ingredientes (p. ej. el arroz del día). Su nombre se genera solo. */
   builder?: DishBuilder
+  /** Sale en «Recomendación de la casa», arriba de la carta. */
+  featured?: boolean
+  /** Tiene foto (guardada aparte, en menu/foto-<id>). El número cambia al cambiar la foto. */
+  photo?: number
+  /** Texto en español del que salieron las traducciones (para saber si están desfasadas). */
+  i18nFrom?: { name?: string; description?: string }
   tagI18n?: Translations
   priceTapa: number
   priceMedia: number

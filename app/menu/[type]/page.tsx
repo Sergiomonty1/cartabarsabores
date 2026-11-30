@@ -249,10 +249,137 @@ function AllergenChips({ allergens, lang }: { allergens?: string[]; lang: Lang }
   )
 }
 
+/* ─── Filtro de alérgenos (lo elige el cliente; se recuerda en su móvil) ─── */
+function AllergenFilterSheet({ lang, excluded, setExcluded, onClose }: {
+  lang: Lang
+  excluded: string[]
+  setExcluded: (v: string[]) => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const toggle = (id: string) => setExcluded(excluded.includes(id) ? excluded.filter((x) => x !== id) : [...excluded, id])
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t(lang, 'filterBtn')}>
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-fade-in" onClick={onClose} />
+      <div className="relative w-full max-w-md rounded-3xl bg-[#04244f] border border-white/15 shadow-2xl p-6 animate-modal-pop max-h-[88vh] overflow-y-auto scrollbar-hide">
+        <div className="flex items-start justify-between gap-4 mb-1">
+          <h3 className="text-[1.6rem] leading-tight font-display font-semibold text-gold-gradient">{t(lang, 'filterTitle')}</h3>
+          <button onClick={onClose} className="w-8 h-8 flex-shrink-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 transition-colors" aria-label={t(lang, 'close')}>
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <p className="text-xs text-white/50 mb-4">{t(lang, 'filterHint')}</p>
+        <div className="grid grid-cols-2 gap-2">
+          {ALLERGENS.map((a) => {
+            const on = excluded.includes(a.id)
+            return (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => toggle(a.id)}
+                aria-pressed={on}
+                className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition active:scale-[0.98] ${
+                  on ? 'bg-red-500/15 border-red-300/45' : 'bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.08]'
+                }`}
+              >
+                <span className="relative flex-shrink-0">
+                  <Image src={a.src} alt="" width={26} height={26} className={`rounded-full ${on ? 'opacity-60' : ''}`} />
+                  {on && (
+                    <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-500 text-white text-[9px] font-bold leading-none flex items-center justify-center" aria-hidden="true">
+                      ✕
+                    </span>
+                  )}
+                </span>
+                <span className={`text-[0.8rem] leading-tight ${on ? 'text-red-100 font-semibold' : 'text-white/80'}`}>{tAllergen(lang, a.id)}</span>
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-4 text-[11px] text-white/45 leading-relaxed">{t(lang, 'filterNote')}</p>
+        <div className="mt-4 flex gap-2">
+          {excluded.length > 0 && (
+            <button type="button" onClick={() => setExcluded([])} className="flex-1 py-3 rounded-2xl border border-white/15 text-sm font-semibold text-white/70 active:scale-[0.99] transition">
+              {t(lang, 'filterClear')}
+            </button>
+          )}
+          <button type="button" onClick={onClose} className="flex-1 py-3 rounded-2xl bg-gradient-to-br from-gold-soft to-gold text-navy-900 text-sm font-bold active:scale-[0.99] transition">
+            {t(lang, 'filterShow')}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ─── Ficha del plato con su foto ─── */
+const photoCache = new Map<string, string | null>()
+
+function DishSheet({ item, lang, priceMode, onClose }: { item: MenuItem; lang: Lang; priceMode: 'tapa' | 'media'; onClose: () => void }) {
+  const key = `${item.id}:${item.photo ?? 0}`
+  const [src, setSrc] = useState<string | null | undefined>(photoCache.get(key))
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  useEffect(() => {
+    if (photoCache.has(key)) return
+    let alive = true
+    menuService.fetchPhoto(item.id).then((d) => {
+      photoCache.set(key, d)
+      if (alive) setSrc(d)
+    })
+    return () => {
+      alive = false
+    }
+  }, [item.id, key])
+  const price = item.samePrice || priceMode === 'tapa' ? item.priceTapa : item.priceMedia
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={tName(lang, item.name, item.nameI18n)}>
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in" onClick={onClose} />
+      <div className="relative w-full max-w-md rounded-3xl bg-[#04244f] border border-white/15 shadow-2xl overflow-hidden animate-modal-pop max-h-[92vh] overflow-y-auto scrollbar-hide">
+        <div className="relative aspect-[4/3] bg-white/[0.04]">
+          {src ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src} alt={tName(lang, item.name, item.nameI18n)} className="absolute inset-0 w-full h-full object-cover" />
+          ) : src === null ? (
+            <div className="absolute inset-0 flex items-center justify-center text-white/30 text-sm">📷</div>
+          ) : (
+            <div className="absolute inset-0 skeleton" />
+          )}
+          <button onClick={onClose} className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/45 hover:bg-black/60 flex items-center justify-center text-white transition" aria-label={t(lang, 'close')}>
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div className="p-5">
+          <div className="flex items-start gap-3">
+            <h3 className="flex-1 font-display text-[1.6rem] leading-tight font-semibold text-white">{tName(lang, item.name, item.nameI18n)}</h3>
+            <span className="pt-1.5 text-gold-soft font-semibold tabular-nums whitespace-nowrap">{price > 0 ? fmtEUR(price, lang) : <span className="text-white/45 italic text-sm font-normal">{t(lang, 'ask')}</span>}</span>
+          </div>
+          {item.description?.trim() && <p className="mt-1.5 text-sm text-white/65">{tName(lang, item.description, item.descriptionI18n)}</p>}
+          {lang !== 'es' && tName(lang, item.name, item.nameI18n) !== item.name && (
+            <p className="mt-1 text-xs italic text-white/35 font-display">{item.name}</p>
+          )}
+          <AllergenChips allergens={dishAllergens(item)} lang={lang} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /* ─── Dish row ─── */
-function DishRow({ item, priceMode, showAllergens, lang, delay, visible, perPerson }: {
+function DishRow({ item, priceMode, showAllergens, lang, delay, visible, perPerson, onOpen }: {
   item: MenuItem
   perPerson?: boolean
+  onOpen?: (item: MenuItem) => void
   priceMode: 'tapa' | 'media'
   showAllergens: boolean
   lang: Lang
@@ -263,14 +390,28 @@ function DishRow({ item, priceMode, showAllergens, lang, delay, visible, perPers
   const name = tName(lang, item.name, item.nameI18n)
   const showOriginal = lang !== 'es' && name !== item.name
   const variants = (item.variants ?? []).filter((v) => !v.hidden && v.name?.trim())
+  const hasPhoto = !!item.photo && !!onOpen
   return (
     <div
-      className={`group px-4 py-3.5 rounded-xl transition-colors duration-200 hover:bg-gold/[0.06] ${visible ? 'animate-fade-in-item' : 'opacity-0'}`}
+      className={`group px-4 py-3.5 rounded-xl transition-colors duration-200 hover:bg-gold/[0.06] ${hasPhoto ? 'cursor-pointer' : ''} ${visible ? 'animate-fade-in-item' : 'opacity-0'}`}
       style={visible ? { animationDelay: `${delay}ms` } : undefined}
+      onClick={hasPhoto ? () => onOpen!(item) : undefined}
+      role={hasPhoto ? 'button' : undefined}
+      tabIndex={hasPhoto ? 0 : undefined}
+      onKeyDown={hasPhoto ? (e) => (e.key === 'Enter' || e.key === ' ') && onOpen!(item) : undefined}
+      aria-label={hasPhoto ? `${t(lang, 'seePhoto')}: ${name}` : undefined}
     >
       <div className="flex items-end gap-2">
         <span className="min-w-0 max-w-[74%] text-[0.95rem] text-white/85 leading-snug group-hover:text-white transition-colors">
           {name}
+          {hasPhoto && (
+            <span className="ml-1.5 inline-flex align-[-2px] text-gold/70" title={t(lang, 'seePhoto')} aria-hidden="true">
+              <svg className="w-[15px] h-[15px]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 8.5A2.5 2.5 0 015.5 6h1.6l1.2-1.8A1.5 1.5 0 019.55 3.5h4.9a1.5 1.5 0 011.25.7L16.9 6h1.6A2.5 2.5 0 0121 8.5v9a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 17.5v-9z" />
+                <circle cx="12" cy="12.5" r="3.5" strokeWidth={1.8} />
+              </svg>
+            </span>
+          )}
           {item.tag?.trim() && (
             <span className="ml-2 inline-block align-[2px] rounded-full border border-gold/30 bg-gold/[0.07] px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-[0.12em] text-gold-soft/85">
               {tTag(lang, item.tag, item.tagI18n)}
@@ -356,7 +497,7 @@ function SectionHeading({ index, icon, title, note, people, until, description, 
 
 /* ─── Dish category ─── */
 const CategorySection = React.memo(function CategorySection({
-  cat, index, priceMode, isLast, showAllergens, lang,
+  cat, index, priceMode, isLast, showAllergens, lang, excluded, onOpen,
 }: {
   cat: MenuCategory
   index: number
@@ -364,9 +505,14 @@ const CategorySection = React.memo(function CategorySection({
   isLast: boolean
   showAllergens: boolean
   lang: Lang
+  excluded: string[]
+  onOpen: (item: MenuItem) => void
 }) {
   const { ref, visible } = useReveal<HTMLElement>()
-  const items = useMemo(() => cat.items.filter((it) => it.name?.trim() && !it.hidden).sort(byOrder), [cat.items])
+  const items = useMemo(
+    () => cat.items.filter((it) => it.name?.trim() && !it.hidden && !dishAllergens(it).some((a) => excluded.includes(a))).sort(byOrder),
+    [cat.items, excluded]
+  )
   if (!items.length) return null
   const noAllergenData = items.every((it) => !dishAllergens(it).length)
 
@@ -397,6 +543,7 @@ const CategorySection = React.memo(function CategorySection({
               lang={lang}
               delay={i * 30}
               visible={visible}
+              onOpen={onOpen}
             />
           ))}
         </div>
@@ -405,6 +552,26 @@ const CategorySection = React.memo(function CategorySection({
     </section>
   )
 })
+
+/* ─── Recomendación de la casa ─── */
+function FeaturedSection({ items, priceMode, lang, onOpen }: { items: MenuItem[]; priceMode: 'tapa' | 'media'; lang: Lang; onOpen: (item: MenuItem) => void }) {
+  if (!items.length) return null
+  return (
+    <section className="pt-8">
+      <div className="rounded-2xl border border-gold/30 bg-gradient-to-br from-gold/[0.10] via-gold/[0.04] to-transparent p-1 shadow-lg shadow-black/20 animate-fade-in-up">
+        <div className="flex items-center gap-2 px-4 pt-3.5 pb-1">
+          <span className="text-gold text-base leading-none" aria-hidden="true">★</span>
+          <h2 className="font-display text-[1.35rem] font-semibold text-gold-gradient leading-none">{t(lang, 'featured')}</h2>
+        </div>
+        <div className="divide-y divide-gold/[0.12]">
+          {items.map((item, i) => (
+            <DishRow key={item.id} item={item} priceMode={priceMode} showAllergens={false} lang={lang} delay={i * 40} visible onOpen={onOpen} />
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
 
 /* ─── Wine category ─── */
 const WineCategorySection = React.memo(function WineCategorySection({
@@ -487,6 +654,27 @@ export default function MenuPage({ params }: { params: { type: string } }) {
   const [menu, setMenu] = useState<MenuData | null>(cachedMenu)
   const [lang, setLangState] = useState<Lang>(cachedLang ?? 'es')
   const [showLegend, setShowLegend] = useState(false)
+  const [showFilter, setShowFilter] = useState(false)
+  const [excluded, setExcludedState] = useState<string[]>([])
+  const [openDish, setOpenDish] = useState<MenuItem | null>(null)
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem('carta-sin-alergenos') || '[]')
+      if (Array.isArray(v)) setExcludedState(v.filter((x) => typeof x === 'string'))
+    } catch {
+      /* sin preferencias guardadas */
+    }
+  }, [])
+  const setExcluded = (v: string[]) => {
+    setExcludedState(v)
+    try {
+      localStorage.setItem('carta-sin-alergenos', JSON.stringify(v))
+    } catch {
+      /* sin almacenamiento */
+    }
+  }
+  const langRef = useRef(lang)
+  langRef.current = lang
   const [activeSection, setActiveSection] = useState('')
   const navRef = useRef<HTMLDivElement>(null)
   /** Mientras dura el desplazamiento tras pulsar una sección, no se cambia la sección resaltada. */
@@ -567,7 +755,10 @@ export default function MenuPage({ params }: { params: { type: string } }) {
     } catch {
       /* si sessionStorage falla, contamos igualmente */
     }
-    menuService.recordVisit()
+    // se cuenta a los pocos segundos, con el idioma que el cliente ya ha elegido
+    const mesa = new URLSearchParams(window.location.search).get('mesa') ?? undefined
+    const timer = setTimeout(() => menuService.recordVisit({ lang: langRef.current, mesa }), 4000)
+    return () => clearTimeout(timer)
   }, [])
 
   const isImportantDay = !!menu?.importantDay
@@ -582,12 +773,28 @@ export default function MenuPage({ params }: { params: { type: string } }) {
     if (!showWines && route === 'vinos') router.replace('/menu/medias')
   }, [menu, isImportantDay, showWines, route, router])
 
+  const passes = (it: MenuItem) => it.name?.trim() && !it.hidden && !dishAllergens(it).some((a) => excluded.includes(a))
   const categories = useMemo(
     () =>
       (menu?.categories ?? [])
-        .filter((c) => c.id !== 'bebidas' && !c.hidden && c.items.some((it) => it.name?.trim() && !it.hidden))
+        .filter((c) => c.id !== 'bebidas' && !c.hidden && c.items.some(passes))
         .sort(byOrder),
-    [menu]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [menu, excluded]
+  )
+  const hiddenByFilter = useMemo(
+    () =>
+      excluded.length
+        ? (menu?.categories ?? [])
+            .filter((c) => c.id !== 'bebidas' && !c.hidden)
+            .reduce((n, c) => n + c.items.filter((it) => it.name?.trim() && !it.hidden && dishAllergens(it).some((a) => excluded.includes(a))).length, 0)
+        : 0,
+    [menu, excluded]
+  )
+  const featuredItems = useMemo(
+    () => categories.flatMap((c) => [...c.items].sort(byOrder).filter((it) => it.featured && passes(it))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [categories, excluded]
   )
   const wineCategories = useMemo(
     () => (menu?.wineCategories ?? []).filter((c) => !c.hidden && c.items.some((w) => w.name?.trim() && !w.hidden)).sort(byOrder),
@@ -675,6 +882,8 @@ export default function MenuPage({ params }: { params: { type: string } }) {
     <div className="min-h-screen bg-[#021530] text-white relative">
       <GradientOrbs />
       {showLegend && <AllergenLegend lang={lang} onClose={() => setShowLegend(false)} />}
+      {showFilter && <AllergenFilterSheet lang={lang} excluded={excluded} setExcluded={setExcluded} onClose={() => setShowFilter(false)} />}
+      {openDish && <DishSheet item={openDish} lang={lang} priceMode={priceMode} onClose={() => setOpenDish(null)} />}
 
       {/* ─── Hero ─── */}
       <header className="relative z-10 px-5 pt-4 pb-7 text-center overflow-hidden">
@@ -739,6 +948,33 @@ export default function MenuPage({ params }: { params: { type: string } }) {
           </button>
         )}
 
+        {menu && !isVinos && (
+          <div className="mt-4 flex flex-col items-center gap-2 animate-fade-in">
+            <button
+              type="button"
+              onClick={() => setShowFilter(true)}
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border text-xs transition ${
+                excluded.length
+                  ? 'bg-red-500/15 border-red-300/40 text-red-100 font-semibold'
+                  : 'bg-white/[0.06] border-white/15 text-white/75 hover:bg-white/[0.12] hover:text-white'
+              }`}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z" />
+              </svg>
+              {excluded.length ? `${t(lang, 'filterActive')} ${excluded.map((a) => tAllergen(lang, a)).join(', ')}` : t(lang, 'filterBtn')}
+            </button>
+            {excluded.length > 0 && (
+              <p className="text-[11px] text-white/45">
+                {t(lang, 'filterHidden').replace('{n}', String(hiddenByFilter))} ·{' '}
+                <button type="button" onClick={() => setExcluded([])} className="underline underline-offset-2 hover:text-white/75">
+                  {t(lang, 'filterClear')}
+                </button>
+              </p>
+            )}
+          </div>
+        )}
+
         {isImportantDay && !showAllergens && !isVinos && (
           <div className="mx-auto mt-4 max-w-md rounded-xl border border-gold/20 bg-gold/[0.06] px-4 py-3 text-center animate-fade-in">
             <p className="text-sm text-gold-soft/90">{t(lang, 'onlyMedia')}</p>
@@ -787,17 +1023,22 @@ export default function MenuPage({ params }: { params: { type: string } }) {
             <WineCategorySection key={cat.id} cat={cat} index={i} isLast={i === wineCategories.length - 1} lang={lang} />
           ))
         ) : (
-          categories.map((cat, i) => (
-            <CategorySection
-              key={cat.id}
-              cat={cat}
-              index={i}
-              priceMode={priceMode}
-              isLast={i === categories.length - 1}
-              showAllergens={showAllergens}
-              lang={lang}
-            />
-          ))
+          <>
+            {!showAllergens && <FeaturedSection items={featuredItems} priceMode={priceMode} lang={lang} onOpen={setOpenDish} />}
+            {categories.map((cat, i) => (
+              <CategorySection
+                key={cat.id}
+                cat={cat}
+                index={i}
+                priceMode={priceMode}
+                isLast={i === categories.length - 1}
+                showAllergens={showAllergens}
+                lang={lang}
+                excluded={excluded}
+                onOpen={setOpenDish}
+              />
+            ))}
+          </>
         )}
 
         {/* ─── Footer ─── */}
