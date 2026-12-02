@@ -313,8 +313,9 @@ export const menuService = {
         {
           total: increment(1),
           days: { [todayKey()]: increment(1) },
-          ...(lang ? { langs: { [lang]: increment(1) } } : {}),
-          ...(mesa ? { mesas: { [mesa]: increment(1) } } : {}),
+          // lastLang / lastMesa dicen a las reglas de Firestore qué clave suma 1 (no pueden recorrer el mapa)
+          ...(lang ? { langs: { [lang]: increment(1) }, lastLang: lang } : {}),
+          ...(mesa ? { mesas: { [mesa]: increment(1) }, lastMesa: mesa } : {}),
           updatedAt: new Date().toISOString(),
         },
         { merge: true }

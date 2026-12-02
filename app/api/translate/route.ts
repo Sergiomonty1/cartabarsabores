@@ -1,14 +1,34 @@
 import { generateText } from 'ai'
+import { ADMIN_UID } from '@/lib/adminAccount'
 
 /**
  * Traducción automática para el admin: recibe textos en español de la carta y devuelve EN, DE, PT y FR.
- * Usa Vercel AI Gateway (modelo barato y rápido). Solo responde al admin (clave en la cabecera).
+ * Usa Vercel AI Gateway (modelo barato y rápido). Solo responde a la cuenta admin de la carta:
+ * el panel manda el token de su sesión de Firebase y aquí Google confirma de quién es.
  */
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-const ADMIN_KEY = process.env.ADMIN_TRANSLATE_KEY || '2010'
+async function isAdmin(req: Request): Promise<boolean> {
+  const token = /^Bearer (.+)$/.exec(req.headers.get('authorization') ?? '')?.[1]
+  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY
+  if (!token || !apiKey) return false
+  try {
+    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: token }),
+      cache: 'no-store',
+    })
+    if (!res.ok) return false
+    const data = (await res.json()) as { users?: { localId?: string }[] }
+    return data.users?.[0]?.localId === ADMIN_UID
+  } catch {
+    return false
+  }
+}
+
 const MODEL = 'google/gemini-2.5-flash-lite'
 const LANGS = ['en', 'de', 'pt', 'fr'] as const
 
@@ -24,7 +44,7 @@ Rules:
 Answer ONLY with JSON, no code fences: {"<id>": {"en": "...", "de": "...", "pt": "...", "fr": "..."}, ...}`
 
 export async function POST(req: Request) {
-  if (req.headers.get('x-admin-key') !== ADMIN_KEY) return Response.json({ error: 'forbidden' }, { status: 403 })
+  if (!(await isAdmin(req))) return Response.json({ error: 'forbidden' }, { status: 403 })
   let body: { items?: Job[] }
   try {
     body = await req.json()

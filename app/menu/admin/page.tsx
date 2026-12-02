@@ -13,8 +13,9 @@ import { buildDish } from '@/lib/riceBuilder'
 import { autoTranslate } from '@/lib/autoTranslate'
 import QrCodes from '@/components/QrCodes'
 import VisitStatsPanel from '@/components/VisitStatsPanel'
+import { ADMIN_EMAIL } from '@/lib/adminAccount'
+import { adminIdToken, adminSignIn, adminSignOut, signInErrorMessage, watchAdmin } from '@/lib/adminAuth'
 
-const ADMIN_PASSCODE = '2010'
 /** Contraseña para restablecer la copia guardada (botón oculto en Opciones avanzadas). */
 const RESET_PASSWORD = '7954'
 const LANG_CODES = I18N_LANGS.map((l) => l.code)
@@ -928,17 +929,25 @@ function WineEditor({
 
 /* ──────────────────────────── modals & gate ──────────────────────────── */
 
-function PasscodeGate({ onUnlock }: { onUnlock: () => void }) {
+/** Entrada al panel: contraseña de la cuenta de Firebase de la carta (la sesión se queda guardada). */
+function PasscodeGate() {
   const [code, setCode] = useState('')
   const [error, setError] = useState(0)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const check = () => {
-    if (code === ADMIN_PASSCODE) {
-      localStorage.setItem('menu-admin', '1')
-      onUnlock()
-    } else {
+  const check = async () => {
+    if (!code || busy) return
+    setBusy(true)
+    try {
+      await adminSignIn(code)
+      // al entrar, watchAdmin abre el panel solo
+    } catch (err) {
+      setErrorMsg(signInErrorMessage(err))
       setError((e) => e + 1)
       setCode('')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -949,24 +958,32 @@ function PasscodeGate({ onUnlock }: { onUnlock: () => void }) {
         <LogoMark className="w-16 h-16 mx-auto mb-6" />
         <p className="text-[10px] tracking-[0.45em] uppercase text-gold/70 font-semibold">Sabores</p>
         <h1 className="font-display text-4xl font-semibold text-white mt-1">Panel de gestión</h1>
-        <p className="text-sm text-white/40 mt-2 mb-8">Introduce el código de acceso</p>
-        <div key={error} className={error ? 'animate-shake' : ''}>
-          <input
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="••••"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && check()}
-            className={`${inputCls} py-3.5 text-center text-2xl tracking-[0.5em] ${error ? 'border-red-400/70' : ''}`}
-            autoFocus
-          />
-        </div>
-        <button onClick={check} disabled={!code} className={`${goldBtn} w-full mt-3 py-3.5 tracking-wide`}>
-          Entrar
-        </button>
-        <p className={`text-xs text-red-300 mt-3 h-4 ${error ? '' : 'invisible'}`}>Código incorrecto</p>
+        <p className="text-sm text-white/40 mt-2 mb-8">Introduce la contraseña</p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            check()
+          }}
+        >
+          {/* el correo va oculto: así el móvil puede recordar la contraseña de esta cuenta */}
+          <input type="email" name="username" autoComplete="username" value={ADMIN_EMAIL} readOnly hidden />
+          <div key={error} className={error ? 'animate-shake' : ''}>
+            <input
+              type="password"
+              name="password"
+              autoComplete="current-password"
+              placeholder="Contraseña"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className={`${inputCls} py-3.5 text-center text-lg tracking-[0.2em] ${error ? 'border-red-400/70' : ''}`}
+              autoFocus
+            />
+          </div>
+          <button type="submit" disabled={!code || busy} className={`${goldBtn} w-full mt-3 py-3.5 tracking-wide`}>
+            {busy ? 'Entrando…' : 'Entrar'}
+          </button>
+        </form>
+        <p className={`text-xs text-red-300 mt-3 h-4 ${error ? '' : 'invisible'}`}>{errorMsg || 'Contraseña incorrecta'}</p>
       </div>
     </div>
   )
@@ -1066,7 +1083,8 @@ type Editing = { kind: 'dish' | 'wine'; catId: string; itemId: string } | null
 type LoadState = 'loading' | 'ready' | 'error'
 
 export default function AdminPage() {
-  const [authed, setAuthed] = useState(false)
+  const [authState, setAuthState] = useState<'checking' | 'in' | 'out'>('checking')
+  const authed = authState === 'in'
   const [menu, setMenu] = useState<MenuData | null>(null)
   const [snapshot, setSnapshot] = useState('')
   const [loadState, setLoadState] = useState<LoadState>('loading')
@@ -1096,7 +1114,11 @@ export default function AdminPage() {
   const dirty = !!menu && loadState === 'ready' && JSON.stringify(menu) !== snapshot
 
   useEffect(() => {
-    if (localStorage.getItem('menu-admin') === '1') setAuthed(true)
+    // el acceso antiguo con código ya no vale: se borra su marca y manda la sesión de Firebase
+    try {
+      localStorage.removeItem('menu-admin')
+    } catch {}
+    return watchAdmin((isAdmin) => setAuthState(isAdmin ? 'in' : 'out'))
   }, [])
 
   /* Load the LIVE menu. Never fall back to the defaults here: saving them by accident is what wipes the carta. */
@@ -1138,7 +1160,7 @@ export default function AdminPage() {
     try {
       // Antes de publicar, traduce sola lo que falte (si falla, se guarda igual)
       setTranslating(true)
-      const tr = await autoTranslate(menu, ADMIN_PASSCODE).finally(() => setTranslating(false))
+      const tr = await autoTranslate(menu, (await adminIdToken()) ?? '').finally(() => setTranslating(false))
       const src = tr.menu
       if (tr.count) translatedMsg = `Traducido automáticamente: ${tr.count} ${tr.count === 1 ? 'texto' : 'textos'} a inglés, alemán, portugués y francés.`
       else if (tr.error)
@@ -1449,7 +1471,13 @@ export default function AdminPage() {
 
   /* ── render ── */
 
-  if (!authed) return <PasscodeGate onUnlock={() => setAuthed(true)} />
+  if (authState === 'checking')
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#021530]">
+        <LogoMark className="w-12 h-12 opacity-60 animate-pulse" />
+      </div>
+    )
+  if (!authed) return <PasscodeGate />
 
   const cats = menu ? [...menu.categories].sort(byOrder) : []
   const wineCats = menu ? [...(menu.wineCategories ?? [])].sort(byOrder) : []
@@ -2242,8 +2270,7 @@ export default function AdminPage() {
                   <div className="flex justify-center">
                     <SmallBtn
                       onClick={() => {
-                        localStorage.removeItem('menu-admin')
-                        setAuthed(false)
+                        adminSignOut().catch(() => {})
                       }}
                     >
                       Cerrar sesión

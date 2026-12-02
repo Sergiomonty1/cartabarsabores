@@ -30,7 +30,8 @@ export function isStale(it: MenuItem): { name: boolean; description: boolean } {
   }
 }
 
-export async function autoTranslate(menu: MenuData, adminKey: string): Promise<{ menu: MenuData; count: number; error?: string }> {
+/** `idToken`: token de la sesión de la cuenta admin (ver lib/adminAuth.ts); /api/translate lo comprueba con Google. */
+export async function autoTranslate(menu: MenuData, idToken: string): Promise<{ menu: MenuData; count: number; error?: string }> {
   const m: MenuData = JSON.parse(JSON.stringify(menu))
   const jobs: Job[] = []
   const touched = new Set<MenuItem>()
@@ -84,7 +85,7 @@ export async function autoTranslate(menu: MenuData, adminKey: string): Promise<{
       const chunk = jobs.slice(i, i + 60)
       const res = await fetch('/api/translate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({ items: chunk.map(({ id, text, kind }) => ({ id, text, kind })) }),
       })
       if (!res.ok) {
