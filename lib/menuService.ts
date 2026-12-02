@@ -19,7 +19,6 @@ export type VisitStats = {
   today: number
   days: Record<string, number>
   langs: Record<string, number>
-  mesas: Record<string, number>
 }
 
 /** Clave del día en formato YYYY-MM-DD (hora local). */
@@ -303,19 +302,18 @@ export const menuService = {
    * Suma 1 visita a la carta (contador propio para ver en el admin).
    * Silencioso: nunca debe romper la carta si Firestore falla.
    */
-  async recordVisit(info: { lang?: string; mesa?: string } = {}): Promise<void> {
+  async recordVisit(info: { lang?: string } = {}): Promise<void> {
     try {
       const ref = doc(db, STATS_COLLECTION, STATS_DOC)
       const lang = info.lang && /^[a-z]{2}$/.test(info.lang) ? info.lang : null
-      const mesa = info.mesa && /^[\w-]{1,12}$/.test(info.mesa) ? info.mesa : null
       await setDoc(
         ref,
         {
           total: increment(1),
           days: { [todayKey()]: increment(1) },
-          // lastLang / lastMesa dicen a las reglas de Firestore qué clave suma 1 (no pueden recorrer el mapa)
+          // lastLang dice a las reglas de Firestore qué idioma suma 1 (no pueden recorrer el mapa).
+          // Ya no hay QR por mesa: «mesas» y «lastMesa» quedan en Firestore con lo contado hasta el 2/12/2026.
           ...(lang ? { langs: { [lang]: increment(1) }, lastLang: lang } : {}),
-          ...(mesa ? { mesas: { [mesa]: increment(1) }, lastMesa: mesa } : {}),
           updatedAt: new Date().toISOString(),
         },
         { merge: true }
@@ -336,14 +334,12 @@ export const menuService = {
         total?: number
         days?: Record<string, number>
         langs?: Record<string, number>
-        mesas?: Record<string, number>
       }
       onData({
         total: typeof data.total === 'number' ? data.total : 0,
         today: data.days?.[todayKey()] ?? 0,
         days: data.days ?? {},
         langs: data.langs ?? {},
-        mesas: data.mesas ?? {},
       })
     })
   },

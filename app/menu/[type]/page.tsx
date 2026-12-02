@@ -757,19 +757,13 @@ export default function MenuPage({ params }: { params: { type: string } }) {
       }
     }
     if (counted()) return
-    // la mesa del QR se guarda para la sesión: así no se pierde si la carta cambia de pestaña (p. ej. día importante → medias)
-    let mesa = new URLSearchParams(window.location.search).get('mesa') ?? undefined
-    try {
-      if (mesa) sessionStorage.setItem('carta-mesa', mesa)
-      else mesa = sessionStorage.getItem('carta-mesa') ?? undefined
-    } catch {}
     // se cuenta a los pocos segundos, con el idioma que el cliente ya ha elegido
     const timer = setTimeout(() => {
       if (counted()) return
       try {
         sessionStorage.setItem('carta-visit-counted', '1')
       } catch {}
-      menuService.recordVisit({ lang: langRef.current, mesa })
+      menuService.recordVisit({ lang: langRef.current })
     }, 4000)
     return () => clearTimeout(timer)
   }, [])

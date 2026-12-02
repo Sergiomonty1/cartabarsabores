@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { VisitStats } from '@/lib/menuService'
 
-/** Estadísticas de la carta en el admin: últimos 14 días, idiomas y mesas. */
+/** Estadísticas de la carta en el admin: últimos 14 días e idiomas. */
 
 const LANG_NAMES: Record<string, string> = { es: 'Español', en: 'Inglés', de: 'Alemán', pt: 'Portugués', fr: 'Francés' }
 const WEEKDAY = ['D', 'L', 'M', 'X', 'J', 'V', 'S']
@@ -32,9 +32,6 @@ export default function VisitStatsPanel({ stats }: { stats: VisitStats }) {
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1])
   const langTotal = langs.reduce((s, [, n]) => s + n, 0)
-  const mesas = Object.entries(stats.mesas)
-    .filter(([, n]) => n > 0)
-    .sort((a, b) => b[1] - a[1])
 
   return (
     <div className="px-4 pb-4 pt-1 space-y-5 animate-fade-in">
@@ -103,21 +100,6 @@ export default function VisitStatsPanel({ stats }: { stats: VisitStats }) {
           </div>
         ) : (
           <p className="text-xs text-white/40">Todavía sin datos: se cuenta desde esta actualización.</p>
-        )}
-      </div>
-
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-white/45 mb-2">Desde los QR de mesa</p>
-        {mesas.length ? (
-          <div className="flex flex-wrap gap-1.5">
-            {mesas.map(([m, n]) => (
-              <span key={m} className="px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/[0.08] text-xs text-white/75">
-                Mesa {m} · <span className="font-semibold text-white tabular-nums">{n}</span>
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs text-white/40">Aún nadie ha entrado con un QR de mesa (los creas en «Códigos QR»).</p>
         )}
       </div>
     </div>

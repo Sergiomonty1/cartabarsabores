@@ -1103,7 +1103,7 @@ export default function AdminPage() {
   const [advanced, setAdvanced] = useState(false)
   const [pwAction, setPwAction] = useState<'reset' | 'factory' | null>(null)
   const [notice, setNotice] = useState('')
-  const [visits, setVisits] = useState<VisitStats>({ total: 0, today: 0, days: {}, langs: {}, mesas: {} })
+  const [visits, setVisits] = useState<VisitStats>({ total: 0, today: 0, days: {}, langs: {} })
   const [showStats, setShowStats] = useState(false)
   const [showQr, setShowQr] = useState(false)
   const [translating, setTranslating] = useState(false)
@@ -1634,8 +1634,8 @@ export default function AdminPage() {
               </div>
               <div className="flex items-center gap-4 px-4 py-3.5">
                 <div className="flex-1">
-                  <p className="text-sm font-semibold text-white">Códigos QR</p>
-                  <p className="text-xs text-white/45 mt-0.5">El general y uno por mesa, para descargar o imprimir.</p>
+                  <p className="text-sm font-semibold text-white">Código QR</p>
+                  <p className="text-xs text-white/45 mt-0.5">El QR de la carta, para descargar o imprimir.</p>
                 </div>
                 <button
                   type="button"
