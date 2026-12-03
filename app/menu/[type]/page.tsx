@@ -17,10 +17,10 @@ const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order
 
 /**
  * Enlace para dejar una reseña en la ficha de Google de Sabores
- * (https://search.google.com/local/writereview?placeid=…). Vacío = no se enseña el bloque.
+ * («Bar restaurante Sabores», C. Mercurio 28, La Algaba). Vacío = no se enseña el bloque.
  * El bloque es para TODOS los clientes: Google no permite pedir reseñas solo a los contentos.
  */
-const GOOGLE_REVIEW_URL: string = ''
+const GOOGLE_REVIEW_URL: string = 'https://search.google.com/local/writereview?placeid=ChIJv4lE0E5rEg0RmWnEs3aM6Js'
 /** Mismo estilo para la descripción y los sabores que van bajo el nombre del plato. */
 const SUBLINE = 'mt-1 text-[12.5px] leading-snug text-white/55'
 const noteOf = (lang: Lang, cat: MenuCategory) => (cat.note?.trim() ? tName(lang, cat.note, cat.noteI18n) : '')
