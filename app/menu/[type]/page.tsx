@@ -14,6 +14,13 @@ import { BackToAdmin } from '@/components/AppInstall'
 type Route = 'tapas' | 'medias' | 'alergenos' | 'vinos'
 
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order
+
+/**
+ * Enlace para dejar una reseña en la ficha de Google de Sabores
+ * (https://search.google.com/local/writereview?placeid=…). Vacío = no se enseña el bloque.
+ * El bloque es para TODOS los clientes: Google no permite pedir reseñas solo a los contentos.
+ */
+const GOOGLE_REVIEW_URL: string = ''
 /** Mismo estilo para la descripción y los sabores que van bajo el nombre del plato. */
 const SUBLINE = 'mt-1 text-[12.5px] leading-snug text-white/55'
 const noteOf = (lang: Lang, cat: MenuCategory) => (cat.note?.trim() ? tName(lang, cat.note, cat.noteI18n) : '')
@@ -1051,6 +1058,20 @@ export default function MenuPage({ params }: { params: { type: string } }) {
         {/* ─── Footer ─── */}
         {menu && (
           <footer className="mt-14 text-center">
+            {GOOGLE_REVIEW_URL && (
+              <div className="mx-auto mb-11 max-w-[22rem] rounded-[20px] border border-gold/35 bg-gold/[0.07] px-5 pb-5 pt-[22px] text-center shadow-lg shadow-black/25">
+                <p className="font-display text-[26px] leading-tight text-white/90">{t(lang, 'reviewTitle')}</p>
+                <p className="mt-2 text-[13px] leading-relaxed text-white/60">{t(lang, 'reviewText')}</p>
+                <a
+                  href={GOOGLE_REVIEW_URL}
+                  target="_blank"
+                  rel="noopener"
+                  className="mt-3.5 inline-flex items-center gap-2 rounded-full bg-gold-soft px-[18px] py-2.5 text-sm font-bold text-navy-800 transition hover:bg-gold"
+                >
+                  {t(lang, 'reviewBtn')} <span aria-hidden="true">→</span>
+                </a>
+              </div>
+            )}
             <GoldenDivider className="mb-8" />
             <LogoMark className="w-9 h-9 mx-auto opacity-70" />
             <p className="mt-3 font-display text-2xl text-white/80">{barName}</p>
