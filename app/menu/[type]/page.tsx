@@ -1061,6 +1061,16 @@ export default function MenuPage({ params }: { params: { type: string } }) {
                 {t(lang, 'updated')} · {new Date(menu.updatedAt).toLocaleDateString(LOCALES[lang], { day: 'numeric', month: 'short', year: 'numeric' })}
               </p>
             )}
+            {/* Firma de Monty Web (quien hizo la carta), con el OK del dueño del bar: discreta y en el idioma elegido */}
+            <a
+              href="https://montyweb-sevilla.github.io/carta-digital.html?desde=sabores"
+              target="_blank"
+              rel="noopener"
+              className="mt-7 inline-block px-3 py-2 text-[11px] leading-relaxed text-white/30 hover:text-white/60 transition-colors"
+            >
+              <span className="whitespace-nowrap">{t(lang, 'madeBy')} ·</span>{' '}
+              <span className="whitespace-nowrap underline underline-offset-2 decoration-white/20">{t(lang, 'wantOne')}</span>
+            </a>
           </footer>
         )}
         <div ref={endSpaceRef} aria-hidden="true" style={{ height: endSpace }} />
