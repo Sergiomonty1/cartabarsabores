@@ -1061,15 +1061,17 @@ export default function MenuPage({ params }: { params: { type: string } }) {
                 {t(lang, 'updated')} · {new Date(menu.updatedAt).toLocaleDateString(LOCALES[lang], { day: 'numeric', month: 'short', year: 'numeric' })}
               </p>
             )}
-            {/* Firma de Monty Web (quien hizo la carta), con el OK del dueño del bar: discreta y en el idioma elegido */}
+            {/* Firma de Monty Web (quien hizo la carta), con el OK del dueño del bar: un botón pequeño con los dorados de la carta, en el idioma elegido */}
             <a
               href="https://montyweb-sevilla.github.io/carta-digital.html?desde=sabores"
               target="_blank"
               rel="noopener"
-              className="mt-7 inline-block px-3 py-2 text-[11px] leading-relaxed text-white/30 hover:text-white/60 transition-colors"
+              className="mt-8 inline-flex flex-col items-center gap-0.5 rounded-2xl border border-gold/35 bg-gold/[0.07] px-5 py-2.5 text-center shadow-lg shadow-black/20 transition-colors hover:border-gold/60 hover:bg-gold/[0.13]"
             >
-              <span className="whitespace-nowrap">{t(lang, 'madeBy')} ·</span>{' '}
-              <span className="whitespace-nowrap underline underline-offset-2 decoration-white/20">{t(lang, 'wantOne')}</span>
+              <span className="text-[10.5px] tracking-wide text-white/55">{t(lang, 'madeBy')}</span>
+              <span className="text-[12.5px] font-semibold text-gold-soft">
+                {t(lang, 'wantOne')} <span aria-hidden="true">→</span>
+              </span>
             </a>
           </footer>
         )}
